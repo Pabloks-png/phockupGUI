@@ -1,6 +1,6 @@
 -r requirements.txt
-pytest
-pytest-mock
-pytest-cov
-pytest-socket
-pre-commit
+pytest==9.2.0
+pytest-mock==3.17.0
+pytest-cov==7.1.0
+pytest-socket==0.8.1
+pre-commit==4.7.0
