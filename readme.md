@@ -16,6 +16,18 @@ If the target file already exists, its checksum is compared with the source to d
 
 ## Installation
 
+### Requirements
+* **Python 3.11 or newer** — tests and CI cover Python 3.11–3.14; the latest
+  releases have been verified with Python 3.14.
+* **ExifTool** (`exiftool`) available in `PATH` (the GUI can download it
+  automatically).
+* Python packages from [`requirements.txt`](requirements.txt) — currently
+  `tqdm==4.70.2`, used by the CLI and required only for `--progress` output.
+  The GUI itself uses only the Python standard library.
+* Development dependencies are pinned in
+  [`requirements-dev.txt`](requirements-dev.txt) (pytest 9.2, pre-commit 4.7).
+* The Docker image is built from `python:3.14-alpine`.
+
 ### Docker
 
 The docker container supports two operation modes. The first allows for a single execution of phockup. In this mode, the container will be stopped after the execution is complete. The second mode allows for execution in intervals. In this mode, the container will continue running until the user decides to stop it.
@@ -373,7 +385,8 @@ require `tkinter` or any additional packages beyond `requirements.txt`.
 ## Development
 
 ### Running tests
-To run the tests, first install the dev dependencies using
+Tests are run in CI on Python 3.11, 3.12, 3.13 and 3.14. To run them locally,
+first install the pinned dev dependencies using
 
 ```bash
 pip3 install -r requirements-dev.txt
