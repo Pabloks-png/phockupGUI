@@ -8,7 +8,14 @@ import shutil
 import sys
 import time
 
-from tqdm import tqdm
+try:
+    from tqdm import tqdm  # type: ignore
+except ImportError:
+    def tqdm(*args, **kwargs):
+        raise RuntimeError(
+            "The 'tqdm' package is required for progress output. "
+            "Install it with: pip install -r requirements.txt"
+        )
 
 from src.date import Date
 from src.exif import Exif

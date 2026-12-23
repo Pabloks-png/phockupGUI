@@ -326,6 +326,50 @@ messages are written to the console/log and the ability to quickly
 terminate the program, as the execution waits for all in-flight
 operations to complete before shutting down.
 
+## Graphical interface (GUI)
+
+If you prefer not to use the terminal, launch the bundled local web GUI:
+
+```
+python3 phockup_gui.py
+```
+
+It starts a small server bound to `127.0.0.1` and opens the interface in your
+default browser. Keep the terminal open while using the GUI; press `Ctrl+C`
+to stop it. Optional flags: `--no-browser`, `--port PORT`, `--host HOST`.
+
+The GUI exposes every command-line option of `phockup` (folders, date format,
+copy/move/link mode, date range, file type, regex, EXIF date fields, output
+prefix/suffix, concurrency, max depth, logging, quiet/progress/debug modes,
+`--skip-unknown`, `--movedel`, `--rmdirs` and `--dry-run`).
+
+Additional features:
+
+* built-in folder browser (including creating new folders),
+* saving the current form as default settings (**Zapisz jako domyślne**),
+  automatically loaded on the next launch; stored in `settings.json` in the
+  GUI config folder (`~/Library/Application Support/PhockupGUI` on macOS,
+  `~/.config/phockup-gui` on Linux, `%APPDATA%\PhockupGUI` on Windows),
+* dependency check with one-click install buttons:
+  * **Pobierz exiftool** downloads the official ExifTool release and extracts
+    it into the GUI tools folder, adding it to `PATH` automatically,
+  * **Zainstaluj tqdm** installs the `tqdm` package from `requirements.txt`
+    into the GUI tools folder and adds it to `PYTHONPATH` for phockup (needed
+    only for `--progress`),
+  * tools folder locations: `~/Library/Application Support/PhockupGUI/tools`
+    on macOS, `~/.local/share/phockup-gui/tools` on Linux and
+    `%LOCALAPPDATA%\PhockupGUI\tools` on Windows,
+* light and dark theme toggle,
+* live preview of the equivalent `phockup` command with a copy button,
+* validation of paths, dates, regex and option combinations before running,
+* run/stop controls with streamed output and optional log file,
+* confirmation prompt before destructive move operations,
+* automatic enabling/disabling of options that depend on other options
+  (`--movedel`, `--rmdirs`, `--maxdepth`).
+
+The GUI uses only the Python standard library (`http.server`) and does not
+require `tkinter` or any additional packages beyond `requirements.txt`.
+
 ## Development
 
 ### Running tests

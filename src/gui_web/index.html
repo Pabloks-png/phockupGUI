@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="pl" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phockup — sortowanie zdjęć i filmów</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem('phockup-theme');
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+            ? 'light' : 'dark';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (error) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">P</div>
+        <div>
+          <h1>Phockup <span class="version" id="version"></span></h1>
+          <p class="subtitle">Sortuj zdjęcia i filmy do folderów według daty</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span class="dep-badge" id="dep-exiftool" title="Wymagany program exiftool">exiftool</span>
+        <span class="dep-badge" id="dep-tqdm" title="Wymagany tylko dla opcji --progress">tqdm</span>
+        <button class="icon-button" id="theme-toggle" type="button" title="Przełącz motyw" aria-label="Przełącz motyw">☾</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="options-column">
+        <section class="card folders-card">
+          <div class="card-head">
+            <h2>Foldery</h2>
+            <span class="card-note">Ścieżki na tym komputerze</span>
+          </div>
+          <div class="path-grid">
+            <div class="field">
+              <label class="field-label" for="input_dir">Źródło <code>INPUTDIR</code></label>
+              <div class="input-row">
+                <input id="input_dir" type="text" spellcheck="false" autocomplete="off"
+                       placeholder="np. ~/Pictures/camera">
+                <button class="secondary" type="button" data-browse="input_dir">Wybierz…</button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="output_dir">Cel <code>OUTPUTDIR</code></label>
+              <div class="input-row">
+                <input id="output_dir" type="text" spellcheck="false" autocomplete="off"
+                       placeholder="np. ~/Pictures/sorted">
+                <button class="secondary" type="button" data-browse="output_dir">Wybierz…</button>
+              </div>
+            </div>
+          </div>
+          <p class="field-hint">Folder docelowy może jeszcze nie istnieć — zostanie utworzony podczas sortowania.</p>
+        </section>
+
+        <section class="card deps-card">
+          <div class="card-head">
+            <h2>Zależności</h2>
+            <button class="ghost small" type="button" id="refresh-deps">Sprawdź ponownie</button>
+          </div>
+          <div class="dep-row">
+            <div class="dep-info">
+              <span class="dep-name" id="dep-exiftool-detail">exiftool</span>
+              <span class="dep-path" id="exiftool-path"></span>
+            </div>
+            <button class="secondary small" type="button" id="install-exiftool">Pobierz exiftool</button>
+          </div>
+          <p class="field-hint" id="exiftool-hint"></p>
+          <div class="dep-row dep-row-secondary">
+            <div class="dep-info">
+              <span class="dep-name" id="dep-tqdm-detail">tqdm</span>
+              <span class="dep-path" id="tqdm-path"></span>
+            </div>
+            <button class="secondary small" type="button" id="install-tqdm">Zainstaluj tqdm</button>
+          </div>
+          <p class="field-hint" id="tqdm-hint">Moduł <code>tqdm</code> jest potrzebny tylko dla trybu <code>--progress</code>.</p>
+          <div class="install-status" id="install-status" hidden></div>
+        </section>
+
+        <div class="options-grid">
+          <section class="card">
+            <div class="card-head"><h2>Tryb pracy</h2></div>
+            <div class="segmented" role="radiogroup" aria-label="Tryb pracy">
+              <label class="segment">
+                <input type="radio" name="mode" value="copy">
+                <span>Kopiuj<small>zostawia źródło</small></span>
+              </label>
+              <label class="segment">
+                <input type="radio" name="mode" value="move">
+                <span>Przenieś<small>--move</small></span>
+              </label>
+              <label class="segment">
+                <input type="radio" name="mode" value="link">
+                <span>Dowiązania<small>--link</small></span>
+              </label>
+            </div>
+            <p class="field-hint">Kopiuj zostawia pliki źródłowe. Przenieś usuwa je ze źródła. Dowiązania tworzą twarde linki (ta sama partycja).</p>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><h2>Format i zakres</h2></div>
+            <div class="field">
+              <label class="field-label" for="date_format">Format folderów daty <code>--date</code></label>
+              <input id="date_format" type="text" list="date-format-presets" spellcheck="false" autocomplete="off">
+              <datalist id="date-format-presets"></datalist>
+              <div class="chips" id="date-chips"></div>
+              <span class="example" id="date_example"></span>
+            </div>
+            <div class="field">
+              <span class="field-label">Typ plików</span>
+              <div class="segmented" role="radiogroup" aria-label="Typ plików">
+                <label class="segment">
+                  <input type="radio" name="file_type" value="all">
+                  <span>Wszystkie<small>obrazy i wideo</small></span>
+                </label>
+                <label class="segment">
+                  <input type="radio" name="file_type" value="image">
+                  <span>Obrazy<small>tylko zdjęcia</small></span>
+                </label>
+                <label class="segment">
+                  <input type="radio" name="file_type" value="video">
+                  <span>Wideo<small>tylko filmy</small></span>
+                </label>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label" for="from_date">Od <code>--from-date</code></label>
+                <input id="from_date" type="text" placeholder="YYYY-MM-DD" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field">
+                <label class="field-label" for="to_date">Do <code>--to-date</code></label>
+                <input id="to_date" type="text" placeholder="YYYY-MM-DD" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <p class="field-hint">Zakres włącznie. Pliki bez daty EXIF nie są pomijane przez zakres dat.</p>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><h2>Dodatkowe opcje</h2></div>
+            <div class="check-grid">
+              <label class="check">
+                <input type="checkbox" id="original_names">
+                <span>Zachowaj oryginalne nazwy plików <code>--original-names</code></span>
+              </label>
+              <label class="check">
+                <input type="checkbox" id="timestamp">
+                <span>Użyj daty modyfikacji pliku, gdy brak EXIF <code>--timestamp</code></span>
+              </label>
+              <label class="check">
+                <input type="checkbox" id="dry_run">
+                <span>Próba na sucho — nic nie zapisuj <code>--dry-run</code></span>
+              </label>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><h2>Logi i wyjście</h2></div>
+            <div class="field">
+              <span class="field-label">Poziom wyjścia w konsoli</span>
+              <div class="segmented verbosity" role="radiogroup" aria-label="Poziom wyjścia">
+                <label class="segment">
+                  <input type="radio" name="verbosity" value="normal">
+                  <span>Normalny<small>komunikaty postępu</small></span>
+                </label>
+                <label class="segment">
+                  <input type="radio" name="verbosity" value="debug">
+                  <span>Debug<small>--debug</small></span>
+                </label>
+                <label class="segment">
+                  <input type="radio" name="verbosity" value="quiet">
+                  <span>Cicho<small>--quiet</small></span>
+                </label>
+                <label class="segment">
+                  <input type="radio" name="verbosity" value="progress">
+                  <span>Pasek postępu<small>--progress</small></span>
+                </label>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="log">Plik logu <code>--log</code></label>
+              <div class="input-row">
+                <input id="log" type="text" spellcheck="false" autocomplete="off"
+                       placeholder="puste = brak pliku logu">
+                <button class="secondary" type="button" data-browse="log">Wybierz…</button>
+              </div>
+              <span class="field-hint">Zostanie zapisany jako wybrany plik (domyślnie <code>phockup.log</code> w wybranym folderze).</span>
+            </div>
+          </section>
+
+          <section class="card span-2">
+            <div class="card-head"><h2>Daty i pliki</h2></div>
+            <div class="field">
+              <label class="field-label" for="regex">Wyrażenie regularne z nazwy pliku <code>--regex</code></label>
+              <div class="input-row">
+                <input id="regex" type="text" spellcheck="false" autocomplete="off"
+                       placeholder="np. (?P&lt;year&gt;\d{4})-(?P&lt;month&gt;\d{2})-(?P&lt;day&gt;\d{2})">
+                <button class="secondary" type="button" id="regex-example">Wstaw przykład</button>
+              </div>
+              <span class="field-hint">Nazwane grupy: <code>year</code>, <code>month</code>, <code>day</code>, <code>hour</code>, <code>minute</code>, <code>second</code>. Przykład pasuje do nazw typu <code>IMG_27.01.2015-19.20.00.jpg</code>.</span>
+            </div>
+            <div class="field">
+              <label class="field-label" for="date_field">Pola EXIF daty <code>--date-field</code></label>
+              <input id="date_field" type="text" spellcheck="false" autocomplete="off"
+                     placeholder="np. DateTimeOriginal CreateDate FileModifyDate">
+              <span class="field-hint">Pola w kolejności sprawdzania, oddzielone spacjami. Domyślnie: <code>SubSecCreateDate SubSecDateTimeOriginal CreateDate DateTimeOriginal</code>.</span>
+            </div>
+            <div class="field">
+              <label class="field-label" for="no_date_dir">Folder plików bez daty <code>--no-date-dir</code></label>
+              <input id="no_date_dir" type="text" spellcheck="false" autocomplete="off" placeholder="unknown">
+              <span class="field-hint">Domyślnie <code>unknown</code>; możesz podać własną nazwę folderu, np. <code>bez-daty</code>.</span>
+            </div>
+            <div class="check-grid">
+              <label class="check">
+                <input type="checkbox" id="skip_unknown">
+                <span>Pomiń pliki bez daty zamiast przenosić je do folderu unknown <code>--skip-unknown</code></span>
+              </label>
+              <label class="check" id="movedel-label">
+                <input type="checkbox" id="movedel">
+                <span>Usuń źródłowe duplikaty zamiast je pomijać <code>--movedel</code></span>
+              </label>
+              <p class="note" id="movedel-note"></p>
+            </div>
+          </section>
+
+          <section class="card span-2">
+            <div class="card-head"><h2>Struktura i wydajność</h2></div>
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label" for="output_prefix">Prefiks <code>--output_prefix</code></label>
+                <input id="output_prefix" type="text" spellcheck="false" autocomplete="off"
+                       placeholder="np. nikon lub $USER">
+                <span class="field-hint">Dodawany przed datą. Obsługuje zmienne środowiskowe.</span>
+              </div>
+              <div class="field">
+                <label class="field-label" for="output_suffix">Sufiks <code>--output_suffix</code></label>
+                <input id="output_suffix" type="text" spellcheck="false" autocomplete="off"
+                       placeholder="np. iphone lub $HOSTNAME">
+                <span class="field-hint">Dodawany po dacie. Obsługuje zmienne środowiskowe.</span>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label" for="max_concurrency">Maks. współbieżność <code>--max-concurrency</code></label>
+                <input id="max_concurrency" type="number" min="1" max="254" step="1" inputmode="numeric">
+                <span class="field-hint">1 = sekwencyjnie (domyślnie); wyższe wartości przyspieszają duże foldery.</span>
+              </div>
+              <div class="field">
+                <span class="field-label">Maks. głębokość <code>--maxdepth</code></span>
+                <label class="check inline-check">
+                  <input type="checkbox" id="maxdepth_enabled">
+                  <span>Ogranicz głębokość</span>
+                </label>
+                <input id="maxdepth" type="number" min="0" max="254" step="1" inputmode="numeric">
+                <span class="field-hint">0 = tylko folder źródłowy; odznaczone = bez limitu.</span>
+              </div>
+            </div>
+            <div class="field">
+              <label class="check" id="rmdirs-label">
+                <input type="checkbox" id="rmdirs">
+                <span>Usuwaj puste foldery źródłowe po przeniesieniu <code>--rmdirs</code></span>
+              </label>
+              <p class="note" id="rmdirs-note"></p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <section class="card command-card">
+          <div class="card-head">
+            <h2>Polecenie</h2>
+            <button class="secondary small" type="button" id="copy-command">Kopiuj</button>
+          </div>
+          <pre class="command-preview" id="command-preview"></pre>
+          <div class="validation info" id="validation">Ładowanie…</div>
+        </section>
+
+        <section class="card actions-card">
+          <div class="actions">
+            <button class="primary" type="button" id="run" disabled>▶ Uruchom</button>
+            <button class="danger" type="button" id="stop" disabled>■ Zatrzymaj</button>
+          </div>
+          <div class="settings-actions">
+            <button class="secondary small" type="button" id="save-defaults"
+                    title="Zapisz bieżące ustawienia (wraz z folderami) jako domyślne">Zapisz jako domyślne</button>
+            <button class="ghost small" type="button" id="reset"
+                    title="Przywróć zapisane ustawienia domyślne">Przywróć domyślne</button>
+          </div>
+          <div class="defaults-info" id="defaults-info" hidden>
+            <span class="defaults-path" id="defaults-path"></span>
+            <button class="ghost small" type="button" id="clear-defaults">Usuń zapisane</button>
+          </div>
+          <div class="status-row">
+            <span class="spinner" id="spinner" hidden></span>
+            <span id="status">Gotowe.</span>
+          </div>
+        </section>
+
+        <section class="card log-card">
+          <div class="card-head">
+            <h2>Wynik działania</h2>
+            <button class="ghost small" type="button" id="clear-log">Wyczyść log</button>
+          </div>
+          <div class="log-output" id="log-output" role="log" aria-live="polite"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <div class="modal" id="browser-modal" hidden role="dialog" aria-modal="true" aria-labelledby="browser-title">
+    <div class="modal-backdrop" data-close-browser></div>
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h2 id="browser-title">Wybierz folder</h2>
+        <button class="icon-button" type="button" data-close-browser aria-label="Zamknij">✕</button>
+      </div>
+      <div class="browser-nav">
+        <button class="secondary small" type="button" id="browser-up">↑ W górę</button>
+        <input id="browser-path" type="text" spellcheck="false" autocomplete="off" aria-label="Ścieżka folderu">
+        <button class="secondary small" type="button" id="browser-go">Idź</button>
+      </div>
+      <div class="browser-error" id="browser-error" hidden></div>
+      <div class="browser-list" id="browser-list"></div>
+      <div class="modal-foot">
+        <button class="secondary" type="button" id="browser-new-folder">+ Nowy folder</button>
+        <div class="spacer"></div>
+        <button class="secondary" type="button" data-close-browser>Anuluj</button>
+        <button class="primary" type="button" id="browser-select">Wybierz ten folder</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
