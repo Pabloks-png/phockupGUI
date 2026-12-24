@@ -69,10 +69,12 @@ def test_static_files_and_state(api):
     assert len(ids) == len(set(ids)), 'Duplicate HTML ids found'
     assert 'id="log-output"' in html and 'id="log"' in html
     assert 'id="browser-drive"' in html
+    assert 'id="progress-meter"' in html
 
     status, script = get('/app.js')
     assert status == 200
     assert '/api/validate' in script
+    assert 'progress_info' in script
 
     status, css = get('/styles.css')
     assert status == 200
@@ -146,6 +148,33 @@ def test_browse_and_mkdir_endpoints(api, tmp_path):
     })
     assert status == 400
     assert 'error' in result
+
+
+def test_parse_progress_line_extracts_tqdm_fields():
+    from src.web_gui import parse_progress_line
+
+    info = parse_progress_line(
+        "Progressing: '/Users/pabloks/Downloads/DCIM' :  44%|"
+        "\u2588\u2588\u2588\u2588\u2588\u2588\u2588          | "
+        "298/682 [00:28<00:36, 8.10file/s]"
+    )
+    assert info == {
+        'percent': 44,
+        'current': 298,
+        'total': 682,
+        'elapsed': '00:28',
+        'remaining': '00:36',
+        'rate': '8.10file/s',
+    }
+
+    info = parse_progress_line(
+        "Progressing: '/photos' : 100%|##########| "
+        "1,234/1,234 [00:05<00:00, 10.0file/s]"
+    )
+    assert info['percent'] == 100
+    assert info['current'] == 1234
+    assert info['total'] == 1234
+    assert parse_progress_line('Zatrzymywanie procesu\u2026') is None
 
 
 def test_tqdm_is_only_required_for_progress(monkeypatch, tmp_path):

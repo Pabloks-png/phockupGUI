@@ -365,10 +365,39 @@
     $('run').disabled = running;
   }
 
+  function hideProgress() {
+    var meter = $('progress-meter');
+    var fill = $('progress-meter-fill');
+    if (meter) {
+      meter.hidden = true;
+      meter.title = '';
+      meter.setAttribute('aria-valuenow', '0');
+    }
+    if (fill) {
+      fill.style.width = '0%';
+    }
+  }
+
+  function showProgress(info, rawText) {
+    var meter = $('progress-meter');
+    var fill = $('progress-meter-fill');
+    if (!meter || !fill) {
+      return;
+    }
+    var percent = Math.max(0, Math.min(100, Number(info.percent) || 0));
+    meter.hidden = false;
+    meter.title = rawText || '';
+    meter.setAttribute('aria-valuenow', String(percent));
+    fill.style.width = percent + '%';
+  }
+
   function updateRunningControls() {
     updateRunButton();
     $('stop').disabled = !running;
     $('spinner').hidden = !running;
+    if (!running) {
+      hideProgress();
+    }
   }
 
   function setRunning(value) {
@@ -446,6 +475,7 @@
         text: '✗ Utracono połączenie z serwerem: ' + error.message
       }]);
       setRunning(false);
+      hideProgress();
       var lost = $('status');
       lost.textContent = 'Błąd połączenia z serwerem.';
       lost.className = 'error-text';
@@ -458,12 +488,24 @@
 
     if (data.running) {
       statusEl.className = '';
-      if (data.progress) {
+      if (data.progress_info) {
+        var info = data.progress_info;
+        var progressText = 'Postęp: ' + info.percent + '% · ' +
+          info.current + ' / ' + info.total + ' plików';
+        if (info.remaining) {
+          progressText += ' · pozostało ' + info.remaining;
+        }
+        statusEl.textContent = progressText;
+        statusEl.title = data.progress || progressText;
+        showProgress(info, data.progress);
+      } else if (data.progress) {
         statusEl.textContent = data.progress;
         statusEl.title = data.progress;
+        hideProgress();
       } else {
         statusEl.textContent = 'Sortowanie trwa…';
         statusEl.title = '';
+        hideProgress();
       }
       pollTimer = setTimeout(pollOnce, 120);
       return;
@@ -509,6 +551,7 @@
     var statusEl = $('status');
     statusEl.className = '';
     statusEl.textContent = 'Uruchamianie…';
+    hideProgress();
 
     var response;
     var data;
@@ -561,6 +604,7 @@
       return;
     }
     $('stop').disabled = true;
+    hideProgress();
     var statusEl = $('status');
     statusEl.className = '';
     statusEl.textContent = 'Zatrzymywanie procesu…';

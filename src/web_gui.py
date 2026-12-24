@@ -564,6 +564,37 @@ def classify_line(line):
     return 'line'
 
 
+ANSI_ESCAPE_RE = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')
+TQDM_PROGRESS_RE = re.compile(
+    r'(?P<percent>\d{1,3})%\s*\|[^|]*\|\s*'
+    r'(?P<current>[\d,]+)/(?P<total>[\d,]+)\s*'
+    r'\[(?P<elapsed>[^<\],]*)(?:<(?P<remaining>[^,\]]*))?'
+    r'(?:,\s*(?P<rate>[^\]]*))?\]'
+)
+
+
+def parse_progress_line(line):
+    """Extract structured progress data from a tqdm progress line."""
+    if not line:
+        return None
+    match = TQDM_PROGRESS_RE.search(ANSI_ESCAPE_RE.sub('', line))
+    if not match:
+        return None
+    try:
+        current = int(match.group('current').replace(',', ''))
+        total = int(match.group('total').replace(',', ''))
+    except ValueError:
+        return None
+    return {
+        'percent': max(0, min(100, int(match.group('percent')))),
+        'current': current,
+        'total': total,
+        'elapsed': (match.group('elapsed') or '').strip(),
+        'remaining': (match.group('remaining') or '').strip(),
+        'rate': (match.group('rate') or '').strip(),
+    }
+
+
 WINDOWS_DRIVE_TYPES = {
     2: 'Wymienny',
     3: 'Lokalny',
@@ -805,6 +836,7 @@ class JobManager:
         self.running = False
         self.returncode = None
         self.progress = ''
+        self.progress_info = None
         self.proc = None
         self._kill_timer = None
 
@@ -835,6 +867,7 @@ class JobManager:
             self.running = True
             self.returncode = None
             self.progress = ''
+            self.progress_info = None
             self._kill_timer = None
             try:
                 proc = subprocess.Popen(command, **kwargs)
@@ -897,6 +930,7 @@ class JobManager:
                         if text:
                             with self.lock:
                                 self.progress = text[:220]
+                                self.progress_info = parse_progress_line(text)
                     else:
                         with self.lock:
                             self._append_locked(classify_line(line), line)
@@ -922,6 +956,7 @@ class JobManager:
             self.running = False
             self.returncode = returncode
             self.progress = ''
+            self.progress_info = None
             self._append_locked('line', '')
             if returncode == 0:
                 self._append_locked('muted', '✓ Zakończono pomyślnie.')
@@ -938,6 +973,7 @@ class JobManager:
             if not self.running or proc is None or proc.poll() is not None:
                 return False
             self.progress = 'Zatrzymywanie procesu…'
+            self.progress_info = None
             self._append_locked('warning', 'Wysyłanie sygnału zatrzymania…')
         try:
             proc.terminate()
@@ -976,6 +1012,7 @@ class JobManager:
                 'running': self.running,
                 'returncode': self.returncode,
                 'progress': self.progress,
+                'progress_info': self.progress_info,
             }
 
     def shutdown(self):
