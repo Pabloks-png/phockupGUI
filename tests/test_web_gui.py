@@ -13,7 +13,8 @@ import zipfile
 import pytest
 
 from src.gui_options import DEFAULT_OPTIONS
-from src.web_gui import create_server, list_directory, make_directory
+from src.web_gui import (create_server, current_drive, list_directory,
+                         list_drives, make_directory)
 
 pytestmark = pytest.mark.enable_socket
 
@@ -67,6 +68,7 @@ def test_static_files_and_state(api):
     ids = re.findall(r'\bid="([^"]+)"', html)
     assert len(ids) == len(set(ids)), 'Duplicate HTML ids found'
     assert 'id="log-output"' in html and 'id="log"' in html
+    assert 'id="browser-drive"' in html
 
     status, script = get('/app.js')
     assert status == 200
@@ -162,6 +164,54 @@ def test_tqdm_is_only_required_for_progress(monkeypatch, tmp_path):
     )
     assert web_gui.validation_errors(options) == []
     assert web_gui.validation_errors({**options, 'verbosity': 'progress'})
+
+
+def test_drives_endpoint_and_browse_include_drives(api, monkeypatch, tmp_path):
+    from src import web_gui
+
+    get, _post, _server = api
+    folder = tmp_path / 'photos'
+    folder.mkdir()
+    if os.name == 'nt':
+        drive_root = os.path.splitdrive(str(folder))[0] + os.sep
+    else:
+        drive_root = os.path.abspath(os.sep)
+    fake_drives = [{
+        'path': drive_root,
+        'name': 'Dysk testowy',
+        'label': 'Test',
+        'kind': 'Lokalny',
+    }]
+    monkeypatch.setattr(web_gui, 'list_drives', lambda: fake_drives)
+
+    status, body = get('/api/drives')
+    assert status == 200
+    assert json.loads(body)['drives'] == fake_drives
+
+    query = urllib.parse.quote(str(folder))
+    status, body = get(f'/api/browse?path={query}')
+    listing = json.loads(body)
+    assert status == 200
+    assert listing['drives'] == fake_drives
+    assert listing['drive'] == drive_root
+    assert current_drive(str(folder), fake_drives) == drive_root
+
+
+def test_list_drives_returns_browsable_roots():
+    drives = list_drives()
+    assert drives
+    for drive in drives:
+        assert drive['path']
+        assert drive['name']
+
+
+def test_list_directory_accepts_windows_drive_root(tmp_path):
+    if os.name != 'nt':
+        pytest.skip('Windows drive roots only')
+    drive = os.path.splitdrive(str(tmp_path))[0]
+    listing = list_directory(drive)
+    assert listing['ok'] is True
+    assert listing['path'].lower() == (drive + os.sep).lower()
 
 
 def test_list_directory_missing_and_make_directory_validation(tmp_path):

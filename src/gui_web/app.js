@@ -737,6 +737,35 @@
     browserData = null;
   }
 
+  function renderBrowserDrives(drives, currentDrive) {
+    var select = $('browser-drive');
+    if (!select) {
+      return;
+    }
+    select.innerHTML = '';
+    if (!drives || !drives.length) {
+      var none = document.createElement('option');
+      none.value = '';
+      none.textContent = 'Brak dostępnych dysków';
+      select.appendChild(none);
+      select.disabled = true;
+      return;
+    }
+    select.disabled = false;
+    var placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = currentDrive ? 'Wybierz dysk…' : 'Bieżąca lokalizacja';
+    select.appendChild(placeholder);
+    drives.forEach(function (drive) {
+      var option = document.createElement('option');
+      option.value = drive.path;
+      option.textContent = drive.name || drive.path;
+      option.title = drive.path;
+      select.appendChild(option);
+    });
+    select.value = currentDrive || '';
+  }
+
   function renderBrowserList(entries) {
     var list = $('browser-list');
     list.innerHTML = '';
@@ -785,6 +814,7 @@
     browserData = data;
     browserCurrentPath = data.path || path || '';
     $('browser-path').value = browserCurrentPath;
+    renderBrowserDrives(data.drives || [], data.drive || '');
     $('browser-up').disabled = !data.parent;
     if (!data.ok) {
       errorEl.textContent = data.error || 'Nie można otworzyć folderu.';
@@ -904,6 +934,14 @@
       installDependency('tqdm');
     });
 
+    $('browser-drive').addEventListener('change', function () {
+      var select = $('browser-drive');
+      if (select.value) {
+        loadBrowser(select.value);
+      } else if (browserData && browserData.drive) {
+        select.value = browserData.drive;
+      }
+    });
     $('browser-up').addEventListener('click', function () {
       if (browserData && browserData.parent) {
         loadBrowser(browserData.parent);

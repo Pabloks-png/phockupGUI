@@ -564,9 +564,171 @@ def classify_line(line):
     return 'line'
 
 
-def list_directory(raw_path):
+WINDOWS_DRIVE_TYPES = {
+    2: 'Wymienny',
+    3: 'Lokalny',
+    4: 'Sieciowy',
+    5: 'CD/DVD',
+    6: 'RAM',
+}
+
+
+def _windows_drive_roots():
+    try:
+        if hasattr(os, 'listdrives'):
+            return list(os.listdrives())
+    except OSError:
+        pass
+    try:
+        import ctypes
+        mask = ctypes.windll.kernel32.GetLogicalDrives()
+    except (AttributeError, ImportError, OSError):
+        return []
+    return [
+        f'{chr(ord("A") + index)}:\\'
+        for index in range(26)
+        if mask & (1 << index)
+    ]
+
+
+def _windows_drive_info(root):
+    label = ''
+    kind = ''
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        drive_type = kernel32.GetDriveTypeW(ctypes.c_wchar_p(root))
+        kind = WINDOWS_DRIVE_TYPES.get(drive_type, '')
+        buffer = ctypes.create_unicode_buffer(261)
+        if kernel32.GetVolumeInformationW(
+            ctypes.c_wchar_p(root),
+            buffer,
+            len(buffer),
+            None,
+            None,
+            None,
+            None,
+            0,
+        ):
+            label = buffer.value
+    except (AttributeError, ImportError, OSError, ValueError):
+        pass
+    letter = root[:2]
+    detail = label or kind
+    name = f'{letter} ({detail})' if detail else letter
+    return {
+        'path': root,
+        'name': name,
+        'label': label,
+        'kind': kind,
+    }
+
+
+def _mount_children(base, depth=1):
+    paths = []
+    if not os.path.isdir(base):
+        return paths
+    try:
+        with os.scandir(base) as iterator:
+            children = sorted(iterator, key=lambda item: item.name.casefold())
+    except OSError:
+        return paths
+    for entry in children:
+        if entry.name.startswith('.'):
+            continue
+        try:
+            if not entry.is_dir():
+                continue
+        except OSError:
+            continue
+        paths.append(entry.path)
+        if depth > 1:
+            paths.extend(_mount_children(entry.path, depth - 1))
+    return paths
+
+
+def list_drives():
+    """List available drives or mount points that can be browsed."""
+    if os.name == 'nt':
+        roots = sorted(
+            {root for root in _windows_drive_roots() if root},
+            key=lambda root: root.casefold(),
+        )
+        return [_windows_drive_info(root) for root in roots]
+
+    candidates = [('/', 'Systemowy (/)')]
+    if sys.platform == 'darwin':
+        for path in _mount_children('/Volumes'):
+            candidates.append((path, os.path.basename(path) or path))
+    else:
+        for base in ('/mnt', '/media', '/run/media'):
+            for path in _mount_children(base, depth=2):
+                candidates.append((path, os.path.basename(path) or path))
+
+    drives = []
+    seen = set()
+    for path, name in candidates:
+        key = os.path.normcase(os.path.realpath(path))
+        if key in seen:
+            continue
+        seen.add(key)
+        drives.append({
+            'path': path,
+            'name': name,
+            'label': '' if path == '/' else os.path.basename(path),
+            'kind': 'system' if path == '/' else 'mount',
+        })
+    return drives
+
+
+def normalize_directory_input(raw_path):
     text = (raw_path or '').strip() or os.path.expanduser('~')
-    path = os.path.abspath(os.path.expanduser(text))
+    text = os.path.expanduser(text)
+    if os.name == 'nt' and re.fullmatch(r'[A-Za-z]:', text):
+        text += '\\'
+    return os.path.abspath(text)
+
+
+def current_drive(raw_path, drives=None):
+    if drives is None:
+        drives = list_drives()
+    try:
+        path = os.path.abspath(os.path.expanduser(raw_path or '~'))
+    except (OSError, TypeError, ValueError):
+        return ''
+    if os.name == 'nt':
+        normalized_path = path.replace('/', '\\').casefold()
+        for drive in drives:
+            drive_path = str(drive.get('path') or '')
+            if not drive_path:
+                continue
+            prefix = drive_path.replace('/', '\\').rstrip('\\').casefold()
+            if normalized_path == prefix or normalized_path.startswith(prefix + '\\'):
+                return drive_path
+        return ''
+    normalized_path = os.path.normpath(path)
+    best = ''
+    best_length = -1
+    for drive in drives:
+        drive_path = str(drive.get('path') or '')
+        if not drive_path:
+            continue
+        drive_norm = os.path.normpath(drive_path)
+        if drive_norm == os.sep:
+            matches = normalized_path.startswith(os.sep)
+        else:
+            matches = (
+                normalized_path == drive_norm
+                or normalized_path.startswith(drive_norm + os.sep)
+            )
+        if matches and len(drive_norm) > best_length:
+            best = drive_path
+            best_length = len(drive_norm)
+    return best
+
+
+def list_directory(raw_path):
+    path = normalize_directory_input(raw_path)
     if not os.path.exists(path):
         return {
             'ok': False,
@@ -908,10 +1070,17 @@ class GUIRequestHandler(BaseHTTPRequestHandler):
         if path == '/api/state':
             self._send_json(200, self._state_payload())
             return
+        if path == '/api/drives':
+            self._send_json(200, {'drives': list_drives()})
+            return
         if path == '/api/browse':
             query = parse_qs(parsed.query)
             raw_path = query.get('path', [''])[0]
-            self._send_json(200, list_directory(raw_path))
+            listing = list_directory(raw_path)
+            drives = list_drives()
+            listing['drives'] = drives
+            listing['drive'] = current_drive(listing.get('path', ''), drives)
+            self._send_json(200, listing)
             return
         if path == '/api/poll':
             query = parse_qs(parsed.query)

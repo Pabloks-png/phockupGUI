@@ -62,7 +62,7 @@
               </div>
             </div>
           </div>
-          <p class="field-hint">Folder docelowy może jeszcze nie istnieć — zostanie utworzony podczas sortowania.</p>
+          <p class="field-hint">Folder docelowy może jeszcze nie istnieć — zostanie utworzony podczas sortowania. W oknie wyboru możesz przełączyć się na inny dysk.</p>
         </section>
 
         <section class="card deps-card">
@@ -326,6 +326,10 @@
       <div class="modal-head">
         <h2 id="browser-title">Wybierz folder</h2>
         <button class="icon-button" type="button" data-close-browser aria-label="Zamknij">✕</button>
+      </div>
+      <div class="browser-drives">
+        <label for="browser-drive">Dysk / lokalizacja</label>
+        <select id="browser-drive" aria-label="Wybierz dysk"></select>
       </div>
       <div class="browser-nav">
         <button class="secondary small" type="button" id="browser-up">↑ W górę</button>
