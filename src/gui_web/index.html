@@ -110,6 +110,24 @@
           </section>
 
           <section class="card">
+            <div class="card-head"><h2>Dodatkowe opcje</h2></div>
+            <div class="check-grid">
+              <label class="check">
+                <input type="checkbox" id="original_names">
+                <span>Zachowaj oryginalne nazwy plików <code>--original-names</code></span>
+              </label>
+              <label class="check">
+                <input type="checkbox" id="timestamp">
+                <span>Użyj daty modyfikacji pliku, gdy brak EXIF <code>--timestamp</code></span>
+              </label>
+              <label class="check">
+                <input type="checkbox" id="dry_run">
+                <span>Próba na sucho — nic nie zapisuj <code>--dry-run</code></span>
+              </label>
+            </div>
+          </section>
+
+          <section class="card">
             <div class="card-head"><h2>Format i zakres</h2></div>
             <div class="field">
               <label class="field-label" for="date_format">Format folderów daty <code>--date</code></label>
@@ -146,24 +164,6 @@
               </div>
             </div>
             <p class="field-hint">Zakres włącznie. Pliki bez daty EXIF nie są pomijane przez zakres dat.</p>
-          </section>
-
-          <section class="card">
-            <div class="card-head"><h2>Dodatkowe opcje</h2></div>
-            <div class="check-grid">
-              <label class="check">
-                <input type="checkbox" id="original_names">
-                <span>Zachowaj oryginalne nazwy plików <code>--original-names</code></span>
-              </label>
-              <label class="check">
-                <input type="checkbox" id="timestamp">
-                <span>Użyj daty modyfikacji pliku, gdy brak EXIF <code>--timestamp</code></span>
-              </label>
-              <label class="check">
-                <input type="checkbox" id="dry_run">
-                <span>Próba na sucho — nic nie zapisuj <code>--dry-run</code></span>
-              </label>
-            </div>
           </section>
 
           <section class="card">
@@ -303,14 +303,25 @@
             <span class="defaults-path" id="defaults-path"></span>
             <button class="ghost small" type="button" id="clear-defaults">Usuń zapisane</button>
           </div>
+          <div class="progress-panel" id="progress-panel" hidden>
+            <div class="progress-head">
+              <span class="progress-title" id="progress-title">Postęp sortowania</span>
+              <span class="progress-percent" id="progress-percent"></span>
+            </div>
+            <div class="progress-track" id="progress-bar" role="progressbar"
+                 aria-label="Postęp sortowania" aria-valuemin="0" aria-valuemax="100">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+            <div class="progress-meta">
+              <span id="progress-count"></span>
+              <span id="progress-rate"></span>
+              <span id="progress-eta"></span>
+            </div>
+            <div class="progress-path" id="progress-path" hidden></div>
+          </div>
           <div class="status-row">
             <span class="spinner" id="spinner" hidden></span>
             <span id="status">Gotowe.</span>
-          </div>
-          <div class="progress-meter" id="progress-meter" hidden role="progressbar"
-               aria-label="Postęp sortowania" aria-valuemin="0" aria-valuemax="100"
-               aria-valuenow="0">
-            <div class="progress-meter-fill" id="progress-meter-fill"></div>
           </div>
         </section>
 

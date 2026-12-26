@@ -595,6 +595,27 @@ def parse_progress_line(line):
     }
 
 
+def progress_details(text):
+    """Add UI labels and folder context to parsed tqdm progress data."""
+    info = parse_progress_line(text)
+    if not info:
+        return None
+    clean = ANSI_ESCAPE_RE.sub('', text)
+    match = TQDM_PROGRESS_RE.search(clean)
+    description = clean[:match.start()].strip().rstrip(':').strip()
+    folder = ''
+    folder_match = re.match(r"Progressing:\s*'(?P<folder>.*)'$", description)
+    if folder_match:
+        folder = folder_match.group('folder')
+        description = 'Postęp sortowania'
+    info.update({
+        'description': description,
+        'folder': folder,
+        'raw': text,
+    })
+    return info
+
+
 WINDOWS_DRIVE_TYPES = {
     2: 'Wymienny',
     3: 'Lokalny',
@@ -929,8 +950,8 @@ class JobManager:
                         text = line.strip()
                         if text:
                             with self.lock:
-                                self.progress = text[:220]
-                                self.progress_info = parse_progress_line(text)
+                                self.progress = text[:500]
+                                self.progress_info = progress_details(text)
                     else:
                         with self.lock:
                             self._append_locked(classify_line(line), line)

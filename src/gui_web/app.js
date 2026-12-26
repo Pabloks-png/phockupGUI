@@ -365,32 +365,6 @@
     $('run').disabled = running;
   }
 
-  function hideProgress() {
-    var meter = $('progress-meter');
-    var fill = $('progress-meter-fill');
-    if (meter) {
-      meter.hidden = true;
-      meter.title = '';
-      meter.setAttribute('aria-valuenow', '0');
-    }
-    if (fill) {
-      fill.style.width = '0%';
-    }
-  }
-
-  function showProgress(info, rawText) {
-    var meter = $('progress-meter');
-    var fill = $('progress-meter-fill');
-    if (!meter || !fill) {
-      return;
-    }
-    var percent = Math.max(0, Math.min(100, Number(info.percent) || 0));
-    meter.hidden = false;
-    meter.title = rawText || '';
-    meter.setAttribute('aria-valuenow', String(percent));
-    fill.style.width = percent + '%';
-  }
-
   function updateRunningControls() {
     updateRunButton();
     $('stop').disabled = !running;
@@ -457,6 +431,92 @@
     log.scrollTop = log.scrollHeight;
   }
 
+  function formatRate(rate) {
+    if (!rate) {
+      return '';
+    }
+    var text = String(rate)
+      .replace(/file\/s/gi, 'plik/s')
+      .replace(/it\/s/gi, 'poz./s');
+    return text.replace(/(\d+)\.(\d+)/g, '$1,$2');
+  }
+
+  function pluralFiles(count) {
+    if (count === 1) {
+      return 'plik';
+    }
+    var mod10 = count % 10;
+    var mod100 = count % 100;
+    if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) {
+      return 'pliki';
+    }
+    return 'plików';
+  }
+
+  function hideProgress() {
+    var panel = $('progress-panel');
+    if (!panel) {
+      return;
+    }
+    panel.hidden = true;
+    panel.classList.remove('is-indeterminate');
+  }
+
+  function showPreparingProgress() {
+    var panel = $('progress-panel');
+    if (!panel) {
+      return;
+    }
+    panel.hidden = false;
+    panel.classList.add('is-indeterminate');
+    $('progress-title').textContent = 'Przygotowywanie…';
+    $('progress-percent').textContent = '';
+    $('progress-fill').style.width = '';
+    $('progress-count').textContent = 'Zliczanie plików do przetworzenia';
+    $('progress-rate').textContent = '';
+    $('progress-eta').textContent = '';
+    var pathEl = $('progress-path');
+    pathEl.hidden = true;
+    pathEl.textContent = '';
+    $('progress-bar').removeAttribute('aria-valuenow');
+  }
+
+  function updateProgress(info) {
+    var panel = $('progress-panel');
+    if (!panel) {
+      return;
+    }
+    panel.hidden = false;
+    panel.classList.remove('is-indeterminate');
+    var percent = Math.max(0, Math.min(100, Number(info.percent) || 0));
+    $('progress-title').textContent = info.description || 'Postęp sortowania';
+    $('progress-percent').textContent = Math.round(percent) + '%';
+    $('progress-fill').style.width = percent + '%';
+    $('progress-bar').setAttribute('aria-valuenow', String(Math.round(percent)));
+
+    var countText = '';
+    if (info.current !== null && info.current !== undefined &&
+        info.total !== null && info.total !== undefined) {
+      countText = info.current + ' / ' + info.total + ' ' + pluralFiles(info.total);
+    }
+    $('progress-count').textContent = countText;
+    $('progress-rate').textContent = formatRate(info.rate || '');
+    var remaining = info.remaining || info.eta || '';
+    $('progress-eta').textContent = remaining ? 'Pozostało ' + remaining : '';
+
+    var folder = info.folder || '';
+    var pathEl = $('progress-path');
+    if (folder) {
+      pathEl.textContent = folder;
+      pathEl.title = folder;
+      pathEl.hidden = false;
+    } else {
+      pathEl.textContent = '';
+      pathEl.title = '';
+      pathEl.hidden = true;
+    }
+  }
+
   async function pollOnce() {
     if (!running) {
       return;
@@ -489,15 +549,18 @@
     if (data.running) {
       statusEl.className = '';
       if (data.progress_info) {
-        var info = data.progress_info;
-        var progressText = 'Postęp: ' + info.percent + '% · ' +
-          info.current + ' / ' + info.total + ' plików';
-        if (info.remaining) {
-          progressText += ' · pozostało ' + info.remaining;
+        updateProgress(data.progress_info);
+        statusEl.textContent =
+          data.progress && data.progress !== data.progress_info.raw
+            ? data.progress
+            : 'Sortowanie trwa…';
+        statusEl.title = data.progress || '';
+      } else if (state.verbosity === 'progress') {
+        if ($('progress-panel').hidden) {
+          showPreparingProgress();
         }
-        statusEl.textContent = progressText;
-        statusEl.title = data.progress || progressText;
-        showProgress(info, data.progress);
+        statusEl.textContent = data.progress || 'Sortowanie trwa…';
+        statusEl.title = data.progress || '';
       } else if (data.progress) {
         statusEl.textContent = data.progress;
         statusEl.title = data.progress;
@@ -511,6 +574,7 @@
       return;
     }
 
+    hideProgress();
     statusEl.title = '';
     setRunning(false);
     if (data.returncode === 0) {
@@ -563,6 +627,7 @@
       });
       data = await response.json();
     } catch (error) {
+      hideProgress();
       statusEl.textContent = 'Błąd połączenia z serwerem.';
       statusEl.className = 'error-text';
       return;
@@ -578,6 +643,7 @@
     }
 
     if (!response.ok) {
+      hideProgress();
       if (data.errors) {
         renderValidation(data.errors);
         canRun = false;
@@ -591,6 +657,11 @@
 
     clearLog();
     offset = 0;
+    if (state.verbosity === 'progress') {
+      showPreparingProgress();
+    } else {
+      hideProgress();
+    }
     setRunning(true);
     var logCard = $('log-output').closest('.log-card');
     if (logCard && logCard.scrollIntoView) {
@@ -604,7 +675,6 @@
       return;
     }
     $('stop').disabled = true;
-    hideProgress();
     var statusEl = $('status');
     statusEl.className = '';
     statusEl.textContent = 'Zatrzymywanie procesu…';

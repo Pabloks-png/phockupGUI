@@ -69,7 +69,7 @@ def test_static_files_and_state(api):
     assert len(ids) == len(set(ids)), 'Duplicate HTML ids found'
     assert 'id="log-output"' in html and 'id="log"' in html
     assert 'id="browser-drive"' in html
-    assert 'id="progress-meter"' in html
+    assert 'id="progress-panel"' in html and 'id="progress-fill"' in html
 
     status, script = get('/app.js')
     assert status == 200
@@ -87,6 +87,46 @@ def test_static_files_and_state(api):
     assert state['date_presets'][0] == 'YYYY/MM/DD'
     assert 'max_concurrency' in state['defaults']
     assert state['regex_example']
+
+
+def test_progress_details_adds_folder_and_description():
+    from src.web_gui import progress_details
+
+    line = (
+        "Progressing: 'C:\\Users\\Pabloks\\Downloads\\DCIM' : "
+        "22%|##2 | 80/361 [00:58<03:41, 1.27file/s]"
+    )
+    info = progress_details(line)
+    assert info is not None
+    assert info['percent'] == 22
+    assert info['current'] == 80
+    assert info['total'] == 361
+    assert info['elapsed'] == '00:58'
+    assert info['remaining'] == '03:41'
+    assert info['rate'] == '1.27file/s'
+    assert info['folder'] == 'C:\\Users\\Pabloks\\Downloads\\DCIM'
+    assert info['description'] == 'Postęp sortowania'
+
+    assert progress_details('zwykły tekst') is None
+    assert progress_details('') is None
+
+
+def test_poll_includes_structured_progress():
+    from src.web_gui import JobManager
+
+    job = JobManager()
+    job.progress = (
+        "Progressing: '/photos' : 50%|##### | 5/10 [00:01<00:01, 4.00file/s]"
+    )
+    job.progress_info = {
+        'percent': 50,
+        'current': 5,
+        'total': 10,
+        'rate': '4.00file/s',
+    }
+    result = job.poll(0)
+    assert result['progress_info']['percent'] == 50
+    assert result['progress'] == job.progress
 
 
 def test_validate_endpoint(api, tmp_path):
